@@ -1,0 +1,107 @@
+<!doctype html><html lang="sr" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analiza senzorskih merenja</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#172033;font:15px 'Manrope',sans-serif;display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+aside{background:#14284b;color:#fff;padding:20px}main{padding:24px}h1{font-size:19px;margin:0 0 20px}h2{margin:0 0 4px;font-size:26px}
+button,.btn{font:600 14px 'Manrope',sans-serif;border:1px solid #b8c2d3;background:#fff;color:#172033;border-radius:6px;padding:8px 14px;cursor:pointer;display:inline-block}
+aside button{display:block;width:100%;text-align:left;margin:6px 0;background:none;color:#fff;border-color:#ffffff33}
+button[aria-pressed=true],aside button[aria-pressed=true]{background:#1769e0;border-color:#1769e0;color:#fff}
+.btn{width:100%;text-align:center;margin-bottom:16px}.btn input{position:absolute;opacity:0;width:1px}.btn:focus-within{outline:3px solid #7db0ff}
+nav,.range{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;align-items:center}
+.box{background:#fff;border:1px solid #d5dce8;border-radius:8px;padding:16px;margin-bottom:14px;overflow:auto}
+h3{margin:0 0 8px;font-size:16px}canvas{width:100%;height:220px;display:block}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:7px 10px;border-bottom:1px solid #e3e8f0;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+@media(max-width:700px){body{display:block}main{padding:14px}}
+
+:root{--bg:#f3f5fb;--card:#fff;--ink:#131a2e;--line:#e4e8f2;color-scheme:light}
+:root[data-theme=dark]{--bg:#0e1322;--card:#182035;--ink:#eef1fb;--line:#2a3450;color-scheme:dark}
+body{background:var(--bg);color:var(--ink)}
+aside{background:linear-gradient(170deg,#1b2350,#3b2a7a);position:sticky;top:0;height:100vh;overflow:auto}
+main{padding:32px;width:100%;max-width:1400px}h2{font-size:32px;letter-spacing:-.02em}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 10px 30px #1b23500f}
+button,.btn{background:var(--card);color:var(--ink);border-color:var(--line);border-radius:12px;transition:background .2s,border-color .2s}
+button:hover{border-color:#6a5cff}button[aria-pressed=true],aside button[aria-pressed=true]{background:#6a5cff;border-color:#6a5cff;color:#fff}
+td,th{border-color:var(--line)}input[type=range]{accent-color:#6a5cff;vertical-align:middle}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:14px}#cards .box{margin:0;border-top:4px solid}
+#cards b{display:block;font-size:34px;margin:4px 0}
+@media(max-width:700px){aside{position:static;height:auto}}
+
+:root[data-theme=dark]{--bg:#070a14;--card:#ffffff0a;--line:#ffffff1a}
+body{background:radial-gradient(900px 500px at 90% -10%,#6a5cff40,transparent),radial-gradient(700px 500px at 20% 110%,#12b28c30,transparent),var(--bg);background-attachment:fixed}
+aside{background:#0b0f20cc;border-right:1px solid #ffffff14}
+h2{font-size:clamp(26px,4vw,44px);font-weight:800}
+.box{backdrop-filter:blur(14px);transition:transform .25s,border-color .25s}
+#cards .box:hover{transform:translateY(-4px);border-color:#6a5cff}
+nav{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;width:fit-content;max-width:100%}nav button{border:0;background:none}
+select option{color:#000}
+</style>
+<aside><h1>Senzorski sistemi</h1><label class="btn">Dodaj merenja<input id="f" type="file" accept=".csv,.txt,.ssl,.SSL" multiple></label><div id="files"></div><button id="theme">Svetla / tamna tema</button></aside>
+<main><h2 id="title"></h2><div id="info" role="status"></div>
+<div id="cards"></div><nav id="tabs"></nav>
+<div class="range"><label>Od <input type="range" id="a" min="0" value="0"></label><label>Do <input type="range" id="b" min="0"></label><span id="rt"></span><button id="exp">⬇ Podaci za Excel (CSV)</button><button id="all">⬇ Svi senzori na jednom grafiku (JPG)</button></div>
+<div id="view"></div></main>
+<script>
+const demo=()=>{const d={name:'Probni podaci (izmišljeni)',time:'vreme',names:['Temperatura','Vlažnost','Osvetljenje'],x:[],y:[[],[],[]]};for(let i=0;i<200;i++){d.x.push(i);d.y[0].push(+(23+2*Math.sin(i/25)).toFixed(2));d.y[1].push(+(48-6*Math.sin(i/25)+Math.sin(i)).toFixed(2));d.y[2].push(Math.round(400+150*Math.sin(i/9)))}return d};
+let sets=/*DATA*/null;if(!sets)sets=[demo()];
+let S=0,tab='Grafici',lo=0,hi=0,D;
+const C=['#6a5cff','#ff6b4a','#12b28c','#e0479e','#1f9cf0','#d49a00'];
+const el=(t,txt,p)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(p)p.append(e);return e};
+const fmt=v=>Number.isFinite(v)?(+v.toFixed(3)).toString():'–';
+const part=k=>D.y[k].slice(lo,hi+1),avg=v=>v.reduce((s,q)=>s+q,0)/v.length;
+const sd=v=>{const m=avg(v);return Math.sqrt(avg(v.map(q=>(q-m)**2)))};
+const corr=(p,q)=>{const m=avg(p),n=avg(q);return avg(p.map((v,i)=>(v-m)*(q[i]-n)))/(sd(p)*sd(q))};
+function table(rows,parent){const t=el('table',null,el('div',null,parent));t.parentNode.className='box';rows.forEach((r,i)=>{const tr=el('tr',null,t);r.forEach(v=>el(i?'td':'th',v,tr))});return t}
+function chart(title,vals,color,bars,labels){const box=el('div',null,view);box.className='box';const h=el('h3',title,box),c=el('canvas',null,box);
+const W=c.width=c.clientWidth*2,H=c.height=440,g=c.getContext('2d');let mn=bars?0:Math.min(...vals),mx=Math.max(...vals);if(mx===mn)mx=mn+1;
+const X=i=>110+i*(W-130)/(bars?vals.length:vals.length-1||1),Y=v=>400-(v-mn)/(mx-mn)*380;
+const draw=cur=>{g.clearRect(0,0,W,H);g.font='22px sans-serif';g.fillStyle='#8892ac';g.strokeStyle='#8892ac33';g.lineWidth=2;
+for(let j=0;j<5;j++){const v=mn+(mx-mn)*j/4;g.beginPath();g.moveTo(110,Y(v));g.lineTo(W-20,Y(v));g.stroke();g.fillText(fmt(v),4,Y(v)+7)}
+g.fillText(labels[0],110,434);g.textAlign='right';g.fillText(labels[1],W-20,434);g.textAlign='left';
+g.fillStyle=g.strokeStyle=color;if(bars)vals.forEach((v,i)=>g.fillRect(X(i)+2,Y(v),(W-130)/vals.length-4,400-Y(v)));
+else{const gr=g.createLinearGradient(0,0,0,400);gr.addColorStop(0,color+'55');gr.addColorStop(1,color+'00');g.fillStyle=gr;g.beginPath();g.moveTo(X(0),400);vals.forEach((v,i)=>g.lineTo(X(i),Y(v)));g.lineTo(X(vals.length-1),400);g.fill();g.fillStyle=color;g.lineWidth=4;g.lineJoin='round';g.beginPath();vals.forEach((v,i)=>g.lineTo(X(i),Y(v)));g.stroke();if(cur!=null){g.beginPath();g.arc(X(cur),Y(vals[cur]),9,0,7);g.fill()}}};
+draw();const save=el('button','⬇ Preuzmi sliku',box);save.onclick=()=>{draw();png([[title,c]],title)};
+if(!bars)c.onpointermove=e=>{const i=Math.max(0,Math.min(vals.length-1,Math.round((e.offsetX*2-110)/(W-130)*(vals.length-1))));draw(i);h.textContent=title+': '+fmt(vals[i])+' ('+D.time+' '+D.x[lo+i]+')'}}
+function download(blob,name,ext){const l=el('a');l.href=URL.createObjectURL(blob);l.download=name.replace(/[^\p{L}\p{N}]+/gu,'_').replace(/_$/,'')+'.'+ext;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),1000)}
+function png(list,name){const W=Math.max(...list.map(q=>q[1].width))+80,H=list.reduce((h,q)=>h+q[1].height+90,110),o=el('canvas');o.width=W;o.height=H;const g=o.getContext('2d');
+g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#131a2e';g.font='bold 40px sans-serif';g.fillText('Analiza senzorskih merenja',40,60);g.font='24px sans-serif';g.fillText(D.time+': '+D.x[lo]+' do '+D.x[hi]+' ('+(hi-lo+1)+' merenja)',40,98);
+let y=120;for(const[t,c]of list){g.fillStyle='#131a2e';g.font='bold 30px sans-serif';g.fillText(t,40,y+35);g.drawImage(c,40,y+55);y+=c.height+90}o.toBlob(b=>download(b,name,'jpg'),'image/jpeg',.95)}
+function render(){D=sets[S];title.textContent='Analiza senzorskih merenja';info.textContent=D.x.length+' merenja, '+D.names.length+' senzora';
+files.replaceChildren();sets.forEach((s,i)=>{const q=el('button','Merenje '+(i+1),files);q.setAttribute('aria-pressed',i===S);q.onclick=()=>pick(i)});
+tabs.replaceChildren();['Grafici','Statistika','Histogrami','Korelacije','Tabela'].forEach(n=>{const q=el('button',n,tabs);q.setAttribute('aria-pressed',n===tab);q.onclick=()=>{tab=n;render()}});
+cards.replaceChildren();D.names.forEach((n,k)=>{const v=part(k),q=el('div',null,cards);q.className='box';q.style.borderTopColor=C[k%6];el('div',n,q);el('b',fmt(v.at(-1)),q);el('small','poslednja vrednost, prosek '+fmt(avg(v)),q)});
+all.hidden=false;
+rt.textContent=D.time+': '+D.x[lo]+' do '+D.x[hi];view.replaceChildren();const ends=[String(D.x[lo]),String(D.x[hi])];
+if(tab==='Grafici')D.names.forEach((n,k)=>chart(n,part(k),C[k%6],false,ends));
+if(tab==='Statistika')table([['Senzor','Minimum','Maksimum','Prosek','Medijana','Std. devijacija','Promena'],...D.names.map((n,k)=>{const v=part(k),s=[...v].sort((p,q)=>p-q),h=s.length>>1;return[n,...[s[0],s.at(-1),avg(v),s.length%2?s[h]:(s[h-1]+s[h])/2,sd(v),v.at(-1)-v[0]].map(fmt)]})],view);
+if(tab==='Histogrami')D.names.forEach((n,k)=>{const v=part(k),m=Math.min(...v),M=Math.max(...v),bin=Array(12).fill(0);v.forEach(q=>bin[Math.min(11,Math.floor((q-m)/(M-m||1)*12))]++);chart(n+' (broj merenja po opsegu vrednosti)',bin,C[k%6],true,[fmt(m),fmt(M)])});
+if(tab==='Korelacije'){const t=table([['',...D.names],...D.names.map((n,i)=>[n,...D.names.map((_,j)=>fmt(corr(part(i),part(j))))])],view);
+[...t.rows].slice(1).forEach(r=>[...r.cells].slice(1).forEach(c=>{const v=+c.textContent;if(!isNaN(v))c.style.background=`rgba(${v>0?'23,105,224':'217,72,15'},${Math.abs(v)*.35})`}));el('p','1 znači da rastu zajedno, −1 da jedan raste dok drugi opada, 0 da nema linearne veze.',view)}
+if(tab==='Tabela')table([[D.time,...D.names],...D.x.slice(lo,hi+1).map((x,i)=>[x,...D.y.map(v=>v[lo+i])])],view)}
+function pick(i){S=i;lo=0;hi=sets[i].x.length-1;a.max=b.max=hi;a.value=0;b.value=hi;render()}
+a.oninput=b.oninput=()=>{lo=Math.min(+a.value,+b.value);hi=Math.max(+a.value,+b.value);render()};
+exp.onclick=()=>{const q=v=>'"'+(typeof v==='number'?String(v).replace('.',','):String(v).replace(/"/g,'""'))+'"';
+const csv=[[D.time,...D.names],...D.x.slice(lo,hi+1).map((x,i)=>[x,...D.y.map(v=>v[lo+i])])].map(r=>r.map(q).join(';')).join('\r\n');
+download(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),'merenja_'+D.x[lo]+'_'+D.x[hi],'csv')};
+all.onclick=()=>{const n=D.names.length,o=el('canvas'),W=o.width=1800,H=o.height=960+n*44,g=o.getContext('2d');
+g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#131a2e';g.font='bold 40px sans-serif';g.fillText('Analiza senzorskih merenja',90,60);g.font='24px sans-serif';
+g.fillText('Svaka linija je u procentima svog opsega (0% = najmanja, 100% = najveća vrednost)',90,100);
+const X=i=>90+i/(hi-lo||1)*1650,Y=p=>800-p*650;g.lineWidth=1;g.strokeStyle='#d5dce8';
+for(let j=0;j<=4;j++){g.beginPath();g.moveTo(90,Y(j/4));g.lineTo(1740,Y(j/4));g.stroke();g.fillText(j*25+'%',20,Y(j/4)+8)}
+for(let j=0;j<=4;j++){const i=Math.round((hi-lo)*j/4);g.textAlign=j?j===4?'right':'center':'left';g.fillText(D.x[lo+i],X(i),836)}g.textAlign='left';
+D.names.forEach((name,k)=>{const v=part(k),m=Math.min(...v),M=Math.max(...v);g.strokeStyle=g.fillStyle=C[k%6];g.lineWidth=3;g.beginPath();v.forEach((q,i)=>g.lineTo(X(i),Y(M>m?(q-m)/(M-m):.5)));g.stroke();
+const y=890+k*44;g.fillRect(90,y-18,36,18);g.fillStyle='#131a2e';g.fillText(name+':  od '+fmt(m)+' do '+fmt(M),145,y)});
+o.toBlob(b=>download(b,'svi_senzori','jpg'),'image/jpeg',.95)};
+function parseSSL(s,name){const L=s.split(/\r?\n/),get=k=>(L.find(l=>l.startsWith(k+'='))||'').slice(k.length+1);
+const H=L.filter(l=>l.startsWith('Header=')).map(l=>l.slice(7).split(','));const rows=L.filter(l=>l.startsWith('AD=')).map(l=>l.slice(3).split(',').slice(0,H.length).map(Number));
+if(!H.length||!rows.length)throw 0;const t=get('StartTime').split(',')[0].padStart(6,'0'),t0=t.slice(0,2)*3600+t.slice(2,4)*60+ +t.slice(4),dt=(+get('Interval')||1e6)/1e6;
+const clock=q=>[q/3600%24,q/60%60,q%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
+return{name,time:'vreme',names:H.map(h=>(h[1]==='Pressure'&&+h[3]>=80?'Atmosferski pritisak':SR[h[1]]||h[1])+' ('+h[2]+')'),x:rows.map((_,i)=>clock(t0+i*dt)),y:H.map((_,j)=>rows.map(r=>r[j]))}}
+const SR={Temperature:'Temperatura',Pressure:'Pritisak',Sound:'Zvuk',Light:'Svetlost',Humidity:'Vlažnost'};
+function parse(s,name){if(s.startsWith('EasySense'))return parseSSL(s,name);const L=s.replace(/^\uFEFF/,'').trim().split(/\r?\n/),sep=[';','\t',','].find(q=>L[0].includes(q))||',';
+const rows=L.map(r=>r.split(sep).map(v=>v.trim().replace(/^"|"$/g,''))),H=rows.shift(),num=v=>v?Number(v.replace(',','.')):NaN;
+const cols=H.map((_,j)=>j).slice(1).filter(j=>rows.some(r=>!isNaN(num(r[j])))),ok=rows.filter(r=>cols.every(j=>!isNaN(num(r[j]))));
+if(!cols.length||!ok.length)throw 0;return{name,time:H[0],names:cols.map(j=>H[j]),x:ok.map(r=>r[0]),y:cols.map(j=>ok.map(r=>num(r[j])))}}
+f.onchange=async()=>{const bad=[];let first;for(const x of f.files){try{sets.push(parse(new TextDecoder(new Uint8Array(await x.slice(0,1).arrayBuffer())[0]===255?'utf-16le':'utf-8').decode(await x.arrayBuffer()),x.name));first??=sets.length-1}catch(e){bad.push(x.name)}}f.value='';if(first!=null)pick(first);if(bad.length)info.textContent='Nije pročitano: '+bad.join(', ')+'. Prva kolona treba da bude vreme, a ostale brojevi.'};
+onresize=()=>render();theme.onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark';render()};pick(0);
+</script></html>
